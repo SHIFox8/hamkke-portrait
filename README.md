@@ -49,6 +49,7 @@ const CONFIG = {
     "consent": true,
     "previewStyles": ["beach", "living"],
     "petName": "코코",
+    "anniversaryMemo": "2024.05.12 · 처음 만난 날",
     "source": "hamkke-web-mvp",
     "synced": false
   }

@@ -805,6 +805,7 @@ function initWaitlist() {
       consent: true,
       previewStyles: state.styles.slice(),
       petName: ($('#pet-name').value || '').trim(),
+      anniversaryMemo: ($('#memo') ? $('#memo').value || '' : '').trim(),
       source: 'hamkke-web-mvp',
       synced: false,
     };
@@ -866,6 +867,7 @@ function initWaitlist() {
       ['만들고 싶은 용도', PURPOSE_LABELS[purpose] || purpose],
     ];
     if (state.styles.length) rows.push(['체험한 스타일', state.styles.map((k) => STYLES[k].name).join(', ')]);
+    if (entry.anniversaryMemo) rows.push(['기념일 메모', entry.anniversaryMemo]);
     const dl = $('#done-summary');
     dl.innerHTML = '';
     rows.forEach(([k, v]) => {
@@ -943,7 +945,7 @@ function initAdmin() {
     const list = loadEntries();
     if (!list.length) return showToast('내보낼 신청 내역이 없어요.');
     const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const header = ['번호', '신청시각', '연락처', '선호가격대', '용도', '반려동물이름', '체험스타일', '동의', '서버전송'];
+    const header = ['번호', '신청시각', '연락처', '선호가격대', '용도', '반려동물이름', '기념일메모', '체험스타일', '동의', '서버전송'];
     const lines = [header.map(esc).join(',')];
     list.forEach((it, i) => {
       lines.push([
@@ -953,6 +955,7 @@ function initAdmin() {
         it.priceLabel || it.price || '',
         it.purposeLabel || it.purpose || '',
         it.petName || '',
+        it.anniversaryMemo || '',
         (it.previewStyles || []).map((k) => (STYLES[k] ? STYLES[k].name : k)).join(' / '),
         it.consent ? 'Y' : 'N',
         it.synced ? 'Y' : 'N',
