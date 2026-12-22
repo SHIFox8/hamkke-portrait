@@ -313,7 +313,7 @@ function drawMainPhoto(ctx, key, img, x, y, w, h) {
     ctx.strokeRect(x - 8, y - 8, w + 16, h + 16);
     ctx.fillStyle = st.mark; ctx.font = "600 22px 'Pretendard Variable', Pretendard, sans-serif";
     ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('STUDIO · 1 OF 1', x + w, y - 26);
+    ctx.fillText('STUDIO · 1 OF 1', x + w, y - 34);
   } else if (st.frame === 'postcard') {
     ctx.fillStyle = '#FFFDF8';
     ctx.fillRect(x - 16, y - 16, w + 32, h + 32);
