@@ -31,10 +31,11 @@ const CONFIG = {
   waitlistStorageKey: 'hamkke_waitlist_v1',
   discountLabel: '9,900원 → 4,900원',
   maxStyles: 3,
+  showAdminLink: false,              // true 또는 주소에 ?admin=1 을 붙이면 운영자 버튼 노출
 };
 ```
 
-- `waitlistEndpoint`에 주소를 넣으면 대기 리스트 제출 시 `POST`(`Content-Type: application/json`)로 신청 1건이 전송됩니다. 비워 두면 `localStorage`에만 저장됩니다.
+- `waitlistEndpoint`에 주소를 넣으면 대기 리스트 제출 시 `POST`(`Content-Type: text/plain;charset=utf-8`, 본문은 JSON 문자열)로 신청 1건이 전송됩니다. 비워 두면 `localStorage`에만 저장됩니다. `text/plain`을 쓰는 이유는 Apps Script 웹앱이 `application/json` 요청의 CORS preflight(OPTIONS)를 거부할 수 있기 때문입니다.
 - 전송 JSON 예시:
   ```json
   {
@@ -55,25 +56,14 @@ const CONFIG = {
 
 ## 운영자용 대기 명단 내보내기
 
-푸터의 **“운영자용 · 대기 명단 내보내기”**를 누르면 이 브라우저의 `localStorage`(`hamkke_waitlist_v1`)에 저장된 신청 내역을 JSON/CSV로 내려받을 수 있습니다.
+푸터의 **“운영자용 · 대기 명단 내보내기”** 버튼은 일반 방문자에게는 숨겨져 있고, 주소 끝에 **`?admin=1`** 을 붙였을 때만 보입니다(`CONFIG.showAdminLink = true` 로 항상 켤 수도 있음). 버튼을 누르면 이 브라우저의 `localStorage`(`hamkke_waitlist_v1`)에 저장된 신청 내역을 JSON/CSV로 내려받을 수 있습니다.
 
-## Google Sheets에 바로 연결하기 (백엔드 없이)
+## Google Sheets 연결 (Google Apps Script 웹앱)
 
-1. Google 스프레드시트에서 **확장 프로그램 → Apps Script**를 열고 아래를 붙여 넣습니다.
-
-   ```js
-   function doPost(e) {
-     var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-     var d = JSON.parse(e.postData.contents);
-     sheet.appendRow([new Date(), d.contact, d.priceLabel, d.purposeLabel,
-       (d.previewStyles || []).join(' / '), d.petName || '', d.id]);
-     return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-       .setMimeType(ContentService.MimeType.JSON);
-   }
-   ```
-
-2. **배포 → 새 배포 → 웹 앱** (실행: 나 / 액세스: 모든 사용자) → 나온 `/exec` 주소를 `CONFIG.waitlistEndpoint`에 넣습니다.
-3. `app.js`는 `Content-Type: application/json`으로 `POST`하므로 CORS 사전 요청이 발생할 수 있습니다. Apps Script가 사전 요청을 거부하면 `fetch` 대신 `Content-Type: text/plain;charset=utf-8`로 보내거나 Formspree 같은 폼 엔드포인트를 쓰세요.
+로컬 비공개 `backend/apps_script_waitlist.gs` 가 시트 「함께한장_대기명단_베타」에 붙이는 `doPost` 웹앱 코드입니다. 시트의 **확장 프로그램 → Apps Script** 에 붙여넣고 **배포 → 새 배포 → 웹 앱** (실행: 나 / 액세스: 모든 사용자) 후 나온 `/exec` 주소를 `CONFIG.waitlistEndpoint` 에 넣으면 됩니다.
+- `GET /exec` → `{ ok: true, service: "hamkke-waitlist" }` (헬스체크)
+- `POST /exec` → 연락처·동의 검증, 중복 연락처 체크 후 `대기명단` 탭에 한 행 추가
+- 열 구성: `접수시각 | 선호가격대 | 원하는용도 | 선택스타일 | 반려동물이름 | 기념일메모 | 연락처 | 동의여부 | 유입경로 | 메모`
 
 ## 추후 실서버 연결
 

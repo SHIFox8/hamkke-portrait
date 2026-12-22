@@ -10,11 +10,23 @@ const CONFIG = {
   brandNameEn: 'HAMKKE STUDIO',
   // 정식 서버(Google Apps Script Web App / Formspree / FastAPI) 주소를 넣으면
   // 대기 리스트 제출 시 JSON POST가 함께 전송됩니다. 비워 두면 localStorage에만 저장됩니다.
+  // Google Apps Script 웹앱 /exec 주소 (text/plain JSON POST로 전송)
   waitlistEndpoint: null,
   waitlistStorageKey: 'hamkke_waitlist_v1',
   discountLabel: '9,900원 → 4,900원',
   maxStyles: 3,
+  // true 로 두거나 주소 끝에 ?admin=1 을 붙이면 푸터에 '운영자용 · 대기 명단 내보내기' 버튼이 보입니다.
+  showAdminLink: false,
 };
+
+// 운영자 모드: CONFIG.showAdminLink === true 이거나 URL 에 ?admin=1 이 있을 때만
+const IS_ADMIN_MODE = (function () {
+  if (CONFIG.showAdminLink === true) return true;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('admin') === '1' || params.has('admin');
+  } catch (e) { return false; }
+})();
 
 /* --------------------------------------------------------------------------
    스타일 정의 (canvas 렌더링용)
@@ -63,6 +75,9 @@ const PURPOSE_LABELS = {
 (function bindBrand() {
   $$('[data-brand]').forEach((el) => { el.textContent = CONFIG.brandName; });
   $('#copy-year').textContent = String(new Date().getFullYear());
+  // 운영자용 내보내기 버튼은 일반 방문자에게 숨기고, ?admin=1 또는 CONFIG.showAdminLink 일 때만 노출
+  const adminBtn = $('#open-admin');
+  if (adminBtn) adminBtn.hidden = !IS_ADMIN_MODE;
 })();
 
 /* --------------------------------------------------------------------------
@@ -800,21 +815,39 @@ function initWaitlist() {
 
     let synced = false;
     let serverError = false;
+    let duplicate = false;
+    let serverMessage = '';
     if (CONFIG.waitlistEndpoint) {
       try {
-        const res = await fetch(CONFIG.waitlistEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(entry),
-        });
-        if (res.ok) {
+        // Google Apps Script 웹앱은 application/json 요청에 CORS preflight(OPTIONS)를
+        // 거부할 수 있으므로, preflight 가 없는 text/plain 으로 JSON 문자열을 그대로 보냅니다.
+        // (Apps Script 의 doPost 에서 e.postData.contents 를 JSON.parse 하는 방식과 짝)
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+        let res;
+        try {
+          res = await fetch(CONFIG.waitlistEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(entry),
+            redirect: 'follow',
+            signal: ctrl ? ctrl.signal : undefined,
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        let data = null;
+        try { data = await res.json(); } catch (_) { data = null; }
+        if (res.ok && (!data || data.ok !== false)) {
           synced = true;
+          duplicate = !!(data && data.duplicate);
           entry.synced = true;
           const list = loadEntries();
           const idx = list.findIndex((x) => x.id === entry.id);
           if (idx >= 0) { list[idx].synced = true; saveEntries(list); }
         } else {
           serverError = true;
+          if (data && data.message) serverMessage = String(data.message);
         }
       } catch (err) {
         serverError = true;
@@ -822,9 +855,11 @@ function initWaitlist() {
     }
 
     // confirmation screen
-    $('#done-order').innerHTML = stored || synced
-      ? `이 브라우저의 대기 명단에 <strong>${entries.length}번째</strong>로 저장됐어요.`
-      : '대기 명단에 기록했어요.';
+    $('#done-order').innerHTML = synced
+      ? `대기 명단에 <strong>${entries.length}번째</strong>로 접수됐어요.`
+      : (stored
+        ? `이 브라우저의 대기 명단에 <strong>${entries.length}번째</strong>로 저장됐어요.`
+        : '대기 명단에 기록했어요.');
     const rows = [
       ['연락처', contact],
       ['선호 가격대', PRICE_LABELS[price] || price],
@@ -841,9 +876,11 @@ function initWaitlist() {
 
     const note = $('#done-note');
     if (synced) {
-      note.textContent = '신청이 정상 접수됐어요. 오픈 준비가 끝나는 대로 이 연락처로 가장 먼저 알려 드릴게요.';
+      note.textContent = duplicate
+        ? '이미 신청된 연락처라 새로 추가하지 않았어요. 명단에 그대로 들어가 있으니 안심하세요.'
+        : '신청이 정상 접수됐어요. 오픈 준비가 끝나는 대로 이 연락처로 가장 먼저 알려 드릴게요.';
     } else if (serverError) {
-      note.textContent = '지금은 서버 전송이 안 돼 이 기기에만 저장됐어요. 잠시 후 다시 시도하거나, 운영자에게 이 화면을 보여 주세요.';
+      note.textContent = serverMessage || '지금은 서버 전송이 안 돼 이 기기에만 저장됐어요. 잠시 후 다시 시도하거나, 운영자에게 이 화면을 보여 주세요.';
     } else {
       note.textContent = '지금은 서버 없는 베타 반응 테스트 단계라 이 기기의 브라우저 저장소에만 임시로 보관돼요. 정식 오픈 폼이 연결되면 운영자에게 바로 전달돼요.';
     }
